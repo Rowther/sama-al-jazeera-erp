@@ -73,13 +73,29 @@ export async function POST(request: NextRequest) {
     category = await prisma.inventoryCategory.create({ data: { name: data.category } })
   }
 
-  const item = await prisma.inventoryItem.create({
-    data: {
-      name: data.name, categoryId: category.id, sku: data.sku || `SKU-${Date.now()}`,
-      unit: data.unit, price: parseFloat(data.price), stockQuantity: parseFloat(data.stockQuantity || 0),
-      minStock: parseFloat(data.minStock || 0), maxStock: parseFloat(data.maxStock || 999999),
-      location: data.location, supplierId: data.supplierId, description: data.description,
-    },
+  const stockQty = parseFloat(data.stockQuantity || 0)
+  const item = await prisma.$transaction(async (tx) => {
+    const created = await tx.inventoryItem.create({
+      data: {
+        name: data.name, categoryId: category.id, sku: data.sku || `SKU-${Date.now()}`,
+        unit: data.unit, price: parseFloat(data.price), stockQuantity: stockQty,
+        minStock: parseFloat(data.minStock || 0), maxStock: parseFloat(data.maxStock || 999999),
+        location: data.location, supplierId: data.supplierId || null, description: data.description,
+      },
+    })
+    if (stockQty > 0) {
+      await tx.inventoryMovement.create({
+        data: {
+          itemId: created.id,
+          type: "IN",
+          quantity: stockQty,
+          referenceType: "INITIAL_STOCK",
+          notes: "Initial stock on item creation",
+          createdById: user.userId,
+        },
+      })
+    }
+    return created
   })
 
   return NextResponse.json({ inventory: item }, { status: 201 })

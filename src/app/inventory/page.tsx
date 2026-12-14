@@ -89,6 +89,16 @@ export default function InventoryPage() {
     staleTime: 60000,
   })
 
+  const suppliersQuery = useQuery({
+    queryKey: ["suppliers"],
+    queryFn: () => api.get<any>("/suppliers"),
+    staleTime: 120000,
+  })
+  const supplierOptions = [
+    { value: "", label: "No Vendor" },
+    ...(suppliersQuery.data?.suppliers || []).map((s: any) => ({ value: s.id, label: s.name })),
+  ]
+
   const allItems = allItemsQuery.data?.inventory || []
   const totalValue = allItems.reduce((s: number, i: any) => s + i.price * i.stockQuantity, 0)
   const lowStock = allItems.filter((i: any) => i.stockQuantity <= i.minStock)
@@ -179,7 +189,7 @@ export default function InventoryPage() {
                   <Input type="number" onChange={(e) => setForm({ ...form, stockQuantity: e.target.value })} placeholder="Initial stock" />
                 </div>
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-gray-700">Min Stock Level</label>
                   <Input type="number" onChange={(e) => setForm({ ...form, minStock: e.target.value })} placeholder="Reorder point" />
@@ -191,6 +201,10 @@ export default function InventoryPage() {
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-gray-700">Location</label>
                   <Input onChange={(e) => setForm({ ...form, location: e.target.value })} placeholder="Storage location" />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-gray-700">Vendor / Supplier</label>
+                  <Select options={supplierOptions} value={form.supplierId || ""} onChange={(e) => setForm({ ...form, supplierId: e.target.value })} />
                 </div>
               </div>
               <div className="flex justify-end gap-3">
@@ -236,13 +250,19 @@ export default function InventoryPage() {
                       <span className="text-gray-700">{item.location}</span>
                     </div>
                   )}
+                  {item.supplier?.name && (
+                    <div className="flex justify-between text-sm">
+                      <span className="text-gray-500">Vendor:</span>
+                      <span className="text-gray-700 truncate max-w-[140px]" title={item.supplier.name}>{item.supplier.name}</span>
+                    </div>
+                  )}
                 </div>
                 <div className="mt-3 pt-3 border-t border-gray-50 flex items-center justify-between">
                   <span className="text-xs text-gray-400">Min: {item.minStock} | Max: {item.maxStock}</span>
                   <div className="flex gap-1">
                     {(user?.role === "INVENTORY_MANAGER" || user?.role === "OWNER") && (
                       <>
-                        <button onClick={() => { setEditingItem(item); setEditForm({ name: item.name, category: item.category?.name || "", sku: item.sku, unit: item.unit, price: String(item.price), stockQuantity: String(item.stockQuantity), minStock: String(item.minStock), maxStock: String(item.maxStock), location: item.location || "" }) }} className="p-1 rounded hover:bg-gray-100 text-[#4F8EF7]" title="Edit">
+                        <button onClick={() => { setEditingItem(item); setEditForm({ name: item.name, category: item.category?.name || "", sku: item.sku, unit: item.unit, price: String(item.price), stockQuantity: String(item.stockQuantity), minStock: String(item.minStock), maxStock: String(item.maxStock), location: item.location || "", supplierId: item.supplierId || item.supplier?.id || "" }) }} className="p-1 rounded hover:bg-gray-100 text-[#4F8EF7]" title="Edit">
                           <Edit className="h-3.5 w-3.5" />
                         </button>
                         <button onClick={() => setConfirmDelete({ id: item.id })} className="p-1 rounded hover:bg-gray-100 text-red-400" title="Delete">
@@ -309,7 +329,7 @@ export default function InventoryPage() {
                 <Input type="number" value={editForm.stockQuantity || ""} onChange={(e) => setEditForm({ ...editForm, stockQuantity: e.target.value })} />
               </div>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="space-y-2">
                 <label className="text-sm font-medium text-gray-700">Min Stock Level</label>
                 <Input type="number" value={editForm.minStock || ""} onChange={(e) => setEditForm({ ...editForm, minStock: e.target.value })} />
@@ -321,6 +341,10 @@ export default function InventoryPage() {
               <div className="space-y-2">
                 <label className="text-sm font-medium text-gray-700">Location</label>
                 <Input value={editForm.location || ""} onChange={(e) => setEditForm({ ...editForm, location: e.target.value })} />
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-gray-700">Vendor / Supplier</label>
+                <Select options={supplierOptions} value={editForm.supplierId || ""} onChange={(e) => setEditForm({ ...editForm, supplierId: e.target.value })} />
               </div>
             </div>
             <div className="flex justify-end gap-3">

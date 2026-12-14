@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
 import { formatCurrency, formatDate } from "@/lib/utils"
 import { PaymentRecordsModal } from "@/components/work-orders/payment-records-modal"
+import { InventoryUsageReport } from "@/components/inventory/inventory-usage-report"
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   LineChart, Line, AreaChart, Area, PieChart, Pie, Cell
@@ -596,7 +597,12 @@ export default function OwnerCommandCenter() {
 
       {/* Material Cost Analysis */}
       <Card>
-        <CardHeader><CardTitle className="flex items-center gap-2"><Package className="h-5 w-5 text-[#FFB648]" /> Material Cost Analytics</CardTitle></CardHeader>
+        <CardHeader className="flex flex-row items-center justify-between gap-2">
+          <CardTitle className="flex items-center gap-2"><Package className="h-5 w-5 text-[#FFB648]" /> Material Cost Analytics</CardTitle>
+          <Button variant="outline" size="sm" onClick={() => setActiveTab("inventory-usage")}>
+            <Package className="h-4 w-4 mr-1" /> Monthly Usage & Export
+          </Button>
+        </CardHeader>
         <CardContent>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
             <div className="p-3 rounded-xl bg-red-50"><p className="text-xs text-gray-500">Overruns</p><p className="text-xl font-bold text-[#F45D5D]">{woWithCostOverruns.length}</p></div>
@@ -680,15 +686,21 @@ export default function OwnerCommandCenter() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="min-w-0">
           <h1 data-tour="owner-title" className="text-xl sm:text-2xl font-bold text-gray-900 truncate">
-            {activeTab === "overview" ? "Business Command Center" : "Deep Analytics"}
+            {activeTab === "overview"
+              ? "Business Command Center"
+              : activeTab === "analytics"
+              ? "Deep Analytics"
+              : "Inventory Usage & Valuation"}
           </h1>
           <p className="text-xs sm:text-sm text-gray-500 mt-1">
-            {activeTab === "overview" 
+            {activeTab === "overview"
               ? "Real-time business health, risks, and intelligent insights"
-              : "Detailed financial and operational analytics"}
+              : activeTab === "analytics"
+              ? "Detailed financial and operational analytics"
+              : "Monthly stock opening balances, consumption by work order, vendors, and Excel export"}
           </p>
         </div>
-        <div className="flex gap-2 shrink-0">
+        <div className="flex flex-wrap gap-2 shrink-0">
           <div data-tour="owner-tabs" className="flex gap-1 bg-gray-100 rounded-xl p-1">
             <Button
               size="sm"
@@ -704,6 +716,13 @@ export default function OwnerCommandCenter() {
             >
               <BarChart3 className="h-4 w-4 mr-1" /> <span className="hidden xs:inline">Analytics</span>
             </Button>
+            <Button
+              size="sm"
+              variant={activeTab === "inventory-usage" ? "default" : "ghost"}
+              onClick={() => setActiveTab("inventory-usage")}
+            >
+              <Package className="h-4 w-4 mr-1" /> <span className="hidden xs:inline">Inventory Usage</span>
+            </Button>
           </div>
           <Button variant="outline" size="sm" onClick={() => router.push("/work-orders")}>
             <Eye className="h-4 w-4 sm:mr-1" /> <span className="hidden xs:inline">View All Orders</span>
@@ -711,7 +730,11 @@ export default function OwnerCommandCenter() {
         </div>
       </div>
 
-      {activeTab === "overview" ? renderOverviewTab() : renderAnalyticsTab()}
+      {activeTab === "overview"
+        ? renderOverviewTab()
+        : activeTab === "analytics"
+        ? renderAnalyticsTab()
+        : <InventoryUsageReport compactHeader />}
 
       <PaymentRecordsModal
         open={!!recordsWO}

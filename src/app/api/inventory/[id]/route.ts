@@ -32,21 +32,42 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     categoryId = category.id
   }
 
-  const item = await prisma.inventoryItem.update({
-    where: { id: params.id },
-    data: {
-      ...(data.name !== undefined && { name: data.name }),
-      ...(data.category !== undefined && { categoryId }),
-      ...(data.sku !== undefined && { sku: data.sku }),
-      ...(data.unit !== undefined && { unit: data.unit }),
-      ...(data.price !== undefined && { price: parseFloat(data.price) }),
-      ...(data.stockQuantity !== undefined && { stockQuantity: parseFloat(data.stockQuantity) }),
-      ...(data.minStock !== undefined && { minStock: parseFloat(data.minStock) }),
-      ...(data.maxStock !== undefined && { maxStock: parseFloat(data.maxStock) }),
-      ...(data.location !== undefined && { location: data.location }),
-      ...(data.description !== undefined && { description: data.description }),
-    },
-    include: { category: true },
+  const newStock = data.stockQuantity !== undefined ? parseFloat(data.stockQuantity) : undefined
+  const stockDiff = newStock !== undefined && !isNaN(newStock) ? newStock - existing.stockQuantity : 0
+
+  const item = await prisma.$transaction(async (tx) => {
+    const updated = await tx.inventoryItem.update({
+      where: { id: params.id },
+      data: {
+        ...(data.name !== undefined && { name: data.name }),
+        ...(data.category !== undefined && { categoryId }),
+        ...(data.sku !== undefined && { sku: data.sku }),
+        ...(data.unit !== undefined && { unit: data.unit }),
+        ...(data.price !== undefined && { price: parseFloat(data.price) }),
+        ...(newStock !== undefined && !isNaN(newStock) && { stockQuantity: newStock }),
+        ...(data.minStock !== undefined && { minStock: parseFloat(data.minStock) }),
+        ...(data.maxStock !== undefined && { maxStock: parseFloat(data.maxStock) }),
+        ...(data.location !== undefined && { location: data.location }),
+        ...(data.supplierId !== undefined && { supplierId: data.supplierId || null }),
+        ...(data.description !== undefined && { description: data.description }),
+      },
+      include: { category: true, supplier: { select: { id: true, name: true } } },
+    })
+
+    if (stockDiff !== 0) {
+      await tx.inventoryMovement.create({
+        data: {
+          itemId: params.id,
+          type: stockDiff > 0 ? "IN" : "OUT",
+          quantity: Math.abs(stockDiff),
+          referenceType: "MANUAL_ADJUSTMENT",
+          notes: data.adjustmentNotes || (stockDiff > 0 ? "Manual stock increase" : "Manual stock deduction"),
+          createdById: user.userId,
+        },
+      })
+    }
+
+    return updated
   })
 
   return NextResponse.json({ inventory: item })
