@@ -11,6 +11,7 @@ import {
   exportInventoryUsageXLSX,
   type UsageItemRecord,
   type UsageMovementRecord,
+  type IncomingMovementRecord,
   type WorkOrderBreakdownRecord,
 } from "@/lib/export-inventory-usage"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -55,14 +56,17 @@ interface InventoryUsageReportProps {
 
 interface InventoryUsageApiResponse {
   usage: UsageItemRecord[]
+  incomingMovements?: IncomingMovementRecord[]
   workOrderBreakdown: WorkOrderBreakdownRecord[]
   summary: {
     totalMaterialsUsed: number
     totalItemsListed: number
     totalMovements: number
+    totalIncomingMovements?: number
     totalWorkOrders: number
     totalVendors: number
     totalQuantityUsed: number
+    totalQuantityAdded?: number
     totalUsageValue: number
     totalOpeningValue: number
     totalAddedValue: number
@@ -101,7 +105,7 @@ export function InventoryUsageReport({ compactHeader = false }: InventoryUsageRe
   const [search, setSearch] = useState<string>("")
   const [includeUnused, setIncludeUnused] = useState<boolean>(false)
   const [page, setPage] = useState<number>(1)
-  const [viewMode, setViewMode] = useState<"materials" | "workOrders" | "transactions">("materials")
+  const [viewMode, setViewMode] = useState<"materials" | "workOrders" | "incoming" | "transactions">("materials")
   const [expandedItems, setExpandedItems] = useState<Record<string, boolean>>({})
   const [exporting, setExporting] = useState<boolean>(false)
 
@@ -152,14 +156,17 @@ export function InventoryUsageReport({ compactHeader = false }: InventoryUsageRe
   })
 
   const usage = useMemo(() => data?.usage || [], [data])
+  const incomingMovements = useMemo(() => data?.incomingMovements || [], [data])
   const workOrderBreakdown = data?.workOrderBreakdown || []
   const summary = data?.summary || {
     totalMaterialsUsed: 0,
     totalItemsListed: 0,
     totalMovements: 0,
+    totalIncomingMovements: 0,
     totalWorkOrders: 0,
     totalVendors: 0,
     totalQuantityUsed: 0,
+    totalQuantityAdded: 0,
     totalUsageValue: 0,
     totalOpeningValue: 0,
     totalAddedValue: 0,
@@ -194,13 +201,14 @@ export function InventoryUsageReport({ compactHeader = false }: InventoryUsageRe
     try {
       setExporting(true)
       const fullData = await api.get<InventoryUsageApiResponse>(`/inventory/usage?${buildQueryString(true)}`)
-      if (!fullData?.usage?.length) {
-        toast.info("No inventory usage records match the current filters")
+      if (!fullData?.usage?.length && !fullData?.incomingMovements?.length) {
+        toast.info("No inventory records match the current filters")
         return
       }
       const selectedWo = filterOptions.workOrders.find((w) => w.id === workOrderId)
       await exportInventoryUsageXLSX({
         usage: fullData.usage,
+        incomingMovements: fullData.incomingMovements || [],
         workOrderBreakdown: fullData.workOrderBreakdown || [],
         summary: fullData.summary,
         range: fullData.range,
@@ -495,7 +503,9 @@ export function InventoryUsageReport({ compactHeader = false }: InventoryUsageRe
               <TrendingUp className="h-4 w-4 text-[#36B37E]" />
             </div>
             <p className="text-xl font-bold text-[#36B37E]">{formatCurrency(summary.totalAddedValue)}</p>
-            <p className="text-xs text-gray-400 mt-1">Restocked / returned in period</p>
+            <p className="text-xs text-gray-400 mt-1">
+              {summary.totalQuantityAdded ?? 0} units ({summary.totalIncomingMovements ?? 0} entries) in period
+            </p>
           </CardContent>
         </Card>
 
@@ -545,10 +555,17 @@ export function InventoryUsageReport({ compactHeader = false }: InventoryUsageRe
           </Button>
           <Button
             size="sm"
+            variant={viewMode === "incoming" ? "default" : "ghost"}
+            onClick={() => setViewMode("incoming")}
+          >
+            <TrendingUp className="h-4 w-4 mr-1.5" /> Stock In ({incomingMovements.length})
+          </Button>
+          <Button
+            size="sm"
             variant={viewMode === "transactions" ? "default" : "ghost"}
             onClick={() => setViewMode("transactions")}
           >
-            <ListChecks className="h-4 w-4 mr-1.5" /> All Transactions ({allTransactions.length})
+            <ListChecks className="h-4 w-4 mr-1.5" /> Usage Transactions ({allTransactions.length})
           </Button>
         </div>
         <p className="text-xs text-gray-400">
@@ -564,7 +581,7 @@ export function InventoryUsageReport({ compactHeader = false }: InventoryUsageRe
             <p className="text-sm">Calculating inventory balances and usage...</p>
           </CardContent>
         </Card>
-      ) : usage.length === 0 ? (
+      ) : usage.length === 0 && incomingMovements.length === 0 ? (
         <Card>
           <CardContent className="p-12 text-center text-gray-400">
             <Package className="h-12 w-12 mx-auto mb-3 text-gray-200" />
@@ -827,7 +844,74 @@ export function InventoryUsageReport({ compactHeader = false }: InventoryUsageRe
         </div>
       )}
 
-      {/* VIEW 3: ALL TRANSACTIONS */}
+      {/* VIEW 3: STOCK IN (RECEIVED / RETURNED) */}
+      {!isLoading && viewMode === "incoming" && (
+        incomingMovements.length === 0 ? (
+          <Card>
+            <CardContent className="p-12 text-center text-gray-400">
+              <TrendingUp className="h-12 w-12 mx-auto mb-3 text-gray-200" />
+              <p className="font-medium text-gray-600">No incoming stock recorded for {range.label}</p>
+              <p className="text-xs text-gray-400 mt-1">
+                {workOrderId
+                  ? "Clear the Work Order filter to view incoming stock entries."
+                  : "Try selecting another month or adjusting filters."}
+              </p>
+            </CardContent>
+          </Card>
+        ) : (
+          <Card>
+            <CardContent className="p-0">
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-gray-100 bg-gray-50/70">
+                      <th className="text-left py-3 px-3 text-gray-500 text-xs uppercase">Date</th>
+                      <th className="text-left py-3 px-3 text-gray-500 text-xs uppercase">Type</th>
+                      <th className="text-left py-3 px-3 text-gray-500 text-xs uppercase">Material</th>
+                      <th className="text-left py-3 px-3 text-gray-500 text-xs uppercase">Vendor</th>
+                      <th className="text-right py-3 px-3 text-gray-500 text-xs uppercase">Qty Received</th>
+                      <th className="text-right py-3 px-3 text-gray-500 text-xs uppercase">Unit Price</th>
+                      <th className="text-right py-3 px-3 text-gray-500 text-xs uppercase">Value</th>
+                      <th className="text-left py-3 px-3 text-gray-500 text-xs uppercase">Recorded By</th>
+                      <th className="text-left py-3 px-3 text-gray-500 text-xs uppercase">Notes</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {incomingMovements.map((mv) => (
+                      <tr key={mv.id} className="border-b border-gray-50 hover:bg-gray-50">
+                        <td className="py-2.5 px-3 text-gray-700 whitespace-nowrap">{formatDate(mv.createdAt)}</td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <Badge variant="success">{mv.type}</Badge>
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <div className="font-medium text-gray-900">{mv.itemName}</div>
+                          <div className="text-xs text-gray-400">{mv.category} &middot; {mv.sku}</div>
+                        </td>
+                        <td className="py-2.5 px-3 text-gray-700">{mv.vendorName || "-"}</td>
+                        <td className="py-2.5 px-3 text-right font-semibold text-[#36B37E] whitespace-nowrap">
+                          +{mv.quantity} {mv.unit}
+                        </td>
+                        <td className="py-2.5 px-3 text-right text-gray-600 whitespace-nowrap">
+                          {formatCurrency(mv.unitPrice)}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-semibold text-[#36B37E] whitespace-nowrap">
+                          {formatCurrency(mv.totalValue)}
+                        </td>
+                        <td className="py-2.5 px-3 text-gray-600 text-xs">{mv.createdBy || "-"}</td>
+                        <td className="py-2.5 px-3 text-gray-400 text-xs max-w-[200px] truncate" title={mv.notes || ""}>
+                          {mv.notes || "-"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </CardContent>
+          </Card>
+        )
+      )}
+
+      {/* VIEW 4: USAGE TRANSACTIONS */}
       {!isLoading && usage.length > 0 && viewMode === "transactions" && (
         <Card>
           <CardContent className="p-0">

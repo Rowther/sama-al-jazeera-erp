@@ -83,8 +83,28 @@ export interface WorkOrderBreakdownRecord {
   materials?: WorkOrderBreakdownMaterial[]
 }
 
+export interface IncomingMovementRecord {
+  id: string
+  type: string
+  itemId: string
+  itemName: string
+  sku?: string
+  category: string
+  unit: string
+  quantity: number
+  unitPrice: number
+  totalValue: number
+  vendorName?: string | null
+  referenceId?: string | null
+  referenceType?: string | null
+  notes?: string | null
+  createdBy?: string
+  createdAt: string | Date
+}
+
 export interface ExportInventoryUsagePayload {
   usage: UsageItemRecord[]
+  incomingMovements?: IncomingMovementRecord[]
   workOrderBreakdown: WorkOrderBreakdownRecord[]
   summary: {
     totalMaterialsUsed: number
@@ -154,7 +174,7 @@ export async function exportInventoryUsageXLSX(data: ExportInventoryUsagePayload
   wb.creator = "Sama Al Jazeera ERP"
   wb.created = new Date()
 
-  const { usage = [], workOrderBreakdown = [], summary, range, appliedFilters } = data
+  const { usage = [], incomingMovements = [], workOrderBreakdown = [], summary, range, appliedFilters } = data
 
   const filterParts: string[] = []
   if (appliedFilters?.category) filterParts.push(`Category: ${appliedFilters.category}`)
@@ -549,6 +569,111 @@ export async function exportInventoryUsageXLSX(data: ExportInventoryUsagePayload
     cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE5E7EB" } }
     if (c === 7) { cell.numFmt = QTY_FMT; cell.alignment = { vertical: "middle", horizontal: "right" } }
     if (c === 8) { cell.numFmt = CURRENCY_FMT; cell.alignment = { vertical: "middle", horizontal: "right" } }
+  }
+
+  // =========================================================================
+  // SHEET 4: Stock In (Received / Returned Inventory)
+  // =========================================================================
+  const wsIn = wb.addWorksheet("Stock In (Received)", {
+    views: [{ state: "frozen", ySplit: 4 }],
+  })
+
+  wsIn.mergeCells("A1:N1")
+  const inTitle = wsIn.getCell("A1")
+  inTitle.value = `INVENTORY RECEIVED / STOCK IN — ${range.label.toUpperCase()}`
+  inTitle.font = { bold: true, size: 13, color: { argb: "FFFFFFFF" } }
+  inTitle.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF047857" } }
+  inTitle.alignment = { vertical: "middle", horizontal: "left", indent: 1 }
+  wsIn.getRow(1).height = 26
+
+  wsIn.mergeCells("A2:N2")
+  wsIn.getCell("A2").value = `Range: ${range.startDate} to ${range.endDate}   |   Filters: ${filterSummaryText}`
+  wsIn.getCell("A2").font = { italic: true, size: 10, color: { argb: "FF4B5563" } }
+
+  const inCols = [
+    { header: "#", width: 5 },
+    { header: "Date", width: 13 },
+    { header: "Type", width: 12 },
+    { header: "SKU", width: 14 },
+    { header: "Material Name", width: 28 },
+    { header: "Category", width: 15 },
+    { header: "Vendor / Supplier", width: 22 },
+    { header: "Unit", width: 8 },
+    { header: "Qty Received", width: 13 },
+    { header: "Unit Price\n(AED)", width: 14 },
+    { header: "Total Value\n(AED)", width: 16 },
+    { header: "Recorded By", width: 18 },
+    { header: "Reference", width: 18 },
+    { header: "Notes", width: 30 },
+  ]
+  inCols.forEach((c, idx) => { wsIn.getColumn(idx + 1).width = c.width })
+
+  const inHeader = wsIn.getRow(4)
+  inCols.forEach((c, idx) => { inHeader.getCell(idx + 1).value = c.header })
+  styleHeaderRow(inHeader, "FF059669")
+  inHeader.height = 28
+
+  let inTotalQty = 0
+  let inTotalVal = 0
+
+  incomingMovements.forEach((mv, idx) => {
+    const r = wsIn.getRow(5 + idx)
+    const isEven = idx % 2 === 1
+    inTotalQty += mv.quantity || 0
+    inTotalVal += mv.totalValue || 0
+
+    const refLabel = mv.referenceType
+      ? `${mv.referenceType.replace(/_/g, " ")}${mv.referenceId ? ` (${mv.referenceId})` : ""}`
+      : "-"
+
+    const rowVals = [
+      idx + 1,
+      new Date(mv.createdAt).toISOString().slice(0, 10),
+      mv.type,
+      mv.sku || "-",
+      mv.itemName,
+      mv.category,
+      mv.vendorName || "N/A",
+      mv.unit,
+      mv.quantity || 0,
+      mv.unitPrice || 0,
+      mv.totalValue || 0,
+      mv.createdBy || "-",
+      refLabel,
+      mv.notes || "-",
+    ]
+
+    rowVals.forEach((v, colIdx) => {
+      const cell = r.getCell(colIdx + 1)
+      cell.value = v
+      const cNum = colIdx + 1
+      if (cNum === 1 || cNum === 2 || cNum === 3 || cNum === 8) styleDataCell(cell, isEven, undefined, "center")
+      else if (cNum === 9) {
+        styleDataCell(cell, isEven, QTY_FMT, "right")
+        cell.font = { bold: true, color: { argb: "FF047857" } }
+      } else if (cNum === 10 || cNum === 11) {
+        styleDataCell(cell, isEven, CURRENCY_FMT, "right")
+        if (cNum === 11) cell.font = { bold: true, color: { argb: "FF047857" } }
+      } else styleDataCell(cell, isEven, undefined, "left")
+    })
+  })
+
+  const inTotRow = wsIn.getRow(5 + incomingMovements.length)
+  inTotRow.height = 24
+  inTotRow.getCell(5).value = `TOTAL (${incomingMovements.length} entries)`
+  inTotRow.getCell(9).value = inTotalQty
+  inTotRow.getCell(11).value = inTotalVal
+  for (let c = 1; c <= 14; c++) {
+    const cell = inTotRow.getCell(c)
+    cell.font = { bold: true, size: 10 }
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE5E7EB" } }
+    if (c === 9) { cell.numFmt = QTY_FMT; cell.alignment = { vertical: "middle", horizontal: "right" } }
+    if (c === 11) { cell.numFmt = CURRENCY_FMT; cell.alignment = { vertical: "middle", horizontal: "right" } }
+  }
+
+  wsIn.autoFilter = {
+    from: { row: 4, column: 1 },
+    to: { row: Math.max(4, 4 + incomingMovements.length), column: 14 },
   }
 
   const buf = await wb.xlsx.writeBuffer()

@@ -244,6 +244,24 @@ export async function GET(request: NextRequest) {
       .sort((a, b) => a.workOrderId.localeCompare(b.workOrderId))
 
     const allPeriodKeys = new Set<string>()
+    const incomingMovements: Array<{
+      id: string
+      type: string
+      itemId: string
+      itemName: string
+      sku: string
+      category: string
+      unit: string
+      quantity: number
+      unitPrice: number
+      totalValue: number
+      vendorName: string | null
+      referenceId: string | null
+      referenceType: string | null
+      notes: string | null
+      createdBy: string
+      createdAt: Date
+    }> = []
     const processedItems: Array<{
       itemId: string
       itemName: string
@@ -419,10 +437,63 @@ export async function GET(request: NextRequest) {
       const itemDefaultVendor = item.supplier?.name?.trim() || null
       if (itemDefaultVendor) vendorSet.add(itemDefaultVendor)
 
+      // Collect incoming (IN / RETURNED) movements when not restricted to a single work order
+      const itemIncomingRaw = workOrderFilter
+        ? []
+        : itemPeriodMovements.filter((m) => m.type === "IN" || m.type === "RETURNED")
+
+      let itemFilteredIncoming = itemIncomingRaw.map((m) => {
+        const vendorName = resolveVendorName(item, m, undefined) || itemDefaultVendor
+        if (vendorName) vendorSet.add(vendorName)
+        return {
+          id: m.id,
+          type: m.type,
+          itemId: item.id,
+          itemName: item.name,
+          sku: item.sku,
+          category: catName,
+          unit: item.unit,
+          quantity: roundQty(m.quantity),
+          unitPrice,
+          totalValue: roundMoney(m.quantity * unitPrice),
+          vendorName,
+          referenceId: m.referenceId,
+          referenceType: m.referenceType,
+          notes: m.notes,
+          createdBy: m.createdBy.name,
+          createdAt: m.createdAt,
+        }
+      })
+
+      if (vendorFilter) {
+        itemFilteredIncoming = itemFilteredIncoming.filter(
+          (mv) => (mv.vendorName || itemDefaultVendor || "").toLowerCase() === vendorFilter
+        )
+      }
+      if (searchFilter) {
+        const matchesItemForIn =
+          item.name.toLowerCase().includes(searchFilter) ||
+          item.sku.toLowerCase().includes(searchFilter) ||
+          catName.toLowerCase().includes(searchFilter) ||
+          (itemDefaultVendor || "").toLowerCase().includes(searchFilter)
+        if (!matchesItemForIn) {
+          itemFilteredIncoming = itemFilteredIncoming.filter(
+            (mv) =>
+              (mv.vendorName || "").toLowerCase().includes(searchFilter) ||
+              (mv.notes || "").toLowerCase().includes(searchFilter)
+          )
+        }
+      }
+
       const hasUsage = filteredMovements.length > 0
+      const hasIncoming = itemFilteredIncoming.length > 0
       const hasAnyMovement = itemPeriodMovements.length > 0
 
-      if (!hasUsage) {
+      if (hasIncoming) {
+        incomingMovements.push(...itemFilteredIncoming)
+      }
+
+      if (!hasUsage && !hasIncoming) {
         if (!includeUnused || workOrderFilter) continue
         if (vendorFilter && (itemDefaultVendor || "").toLowerCase() !== vendorFilter) continue
         // If includeUnused is true and item has no movements/stock at all, still allow if search matches
@@ -443,7 +514,7 @@ export async function GET(request: NextRequest) {
             (mv.vendorName || "").toLowerCase().includes(searchFilter) ||
             (mv.notes || "").toLowerCase().includes(searchFilter)
         )
-        if (!matchesItem && !matchesMovement) continue
+        if (!matchesItem && !matchesMovement && !hasIncoming) continue
       }
 
       // Build periods map (compatible with legacy structure + enriched with value)
@@ -597,13 +668,17 @@ export async function GET(request: NextRequest) {
     const total = processedItems.length
     const paginatedItems = processedItems.slice((page - 1) * limit, page * limit)
 
+    incomingMovements.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+
     const summary = {
       totalMaterialsUsed: processedItems.filter((i) => i.totalUsed > 0).length,
       totalItemsListed: processedItems.length,
       totalMovements: processedItems.reduce((s, i) => s + i.movements.length, 0),
+      totalIncomingMovements: incomingMovements.length,
       totalWorkOrders: Array.from(woAggregation.keys()).filter((k) => k !== "UNASSIGNED").length,
       totalVendors: vendorSet.size,
       totalQuantityUsed: roundQty(processedItems.reduce((s, i) => s + i.totalUsed, 0)),
+      totalQuantityAdded: roundQty(incomingMovements.reduce((s, m) => s + m.quantity, 0)),
       totalUsageValue: roundMoney(processedItems.reduce((s, i) => s + i.totalUsedValue, 0)),
       totalOpeningValue: roundMoney(processedItems.reduce((s, i) => s + i.openingValue, 0)),
       totalAddedValue: roundMoney(processedItems.reduce((s, i) => s + i.addedValue, 0)),
@@ -631,6 +706,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       usage: paginatedItems,
+      incomingMovements,
       workOrderBreakdown,
       summary,
       filters: {
