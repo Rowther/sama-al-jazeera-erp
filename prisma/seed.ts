@@ -184,6 +184,7 @@ async function main() {
     prisma.user.create({ data: { email: "designer2@samaaljazeera.com", password, name: "Omar Rashid", role: "DESIGNER" as Role, phone: "+971505555222", isActive: true } }),
     prisma.user.create({ data: { email: "inventory@samaaljazeera.com", password, name: "Saeed Mohammed", role: "INVENTORY_MANAGER" as Role, phone: "+971505555333", isActive: true } }),
     prisma.user.create({ data: { email: "accountant@samaaljazeera.com", password, name: "Noora Ahmed", role: "ACCOUNTANT" as Role, phone: "+971505555444", isActive: true } }),
+    prisma.user.create({ data: { email: "test.accountant@samaaljazeera.com", password, name: "Test Accountant", role: "ACCOUNTANT" as Role, isActive: true } }),
     prisma.user.create({ data: { email: "production@samaaljazeera.com", password, name: "Mansoor Saeed", role: "PRODUCTION_MANAGER" as Role, phone: "+971505555555", isActive: true } }),
     prisma.user.create({ data: { email: "hr@samaaljazeera.com", password, name: "Layla Salim", role: "HR" as Role, phone: "+971505555666", isActive: true } }),
     prisma.user.create({ data: { email: "labour1@samaaljazeera.com", password, name: "Rashid Ali", role: "LABOUR" as Role, phone: "+971507770000", isActive: true } }),
@@ -192,7 +193,7 @@ async function main() {
     prisma.user.create({ data: { email: "carpenter2@samaaljazeera.com", password, name: "Yusuf Karim", role: "LABOUR" as Role, phone: "+971506660001", isActive: true } }),
   ])
 
-  console.log("  12 users created (owner, manager, 2 designers, inventory, accountant, production mgr, hr, 2 labour, 2 carpenters)")
+  console.log("  13 users created (owner, manager, 2 designers, inventory, accountant, test accountant, production mgr, hr, 2 labour, 2 carpenters)")
 
   // ─────────────────────────────
   // Inventory from MDF SJF.xlsx
@@ -214,6 +215,7 @@ async function main() {
   console.log("  Designer 2:         designer2@samaaljazeera.com / password123")
   console.log("  Inventory:          inventory@samaaljazeera.com / password123")
   console.log("  Accountant:         accountant@samaaljazeera.com / password123")
+  console.log("  Test Accountant:    test.accountant@samaaljazeera.com / password123")
   console.log("  Production Manager: production@samaaljazeera.com / password123")
   console.log("  HR:                 hr@samaaljazeera.com / password123")
   console.log("  Labour:             labour1-2@samaaljazeera.com / password123")
