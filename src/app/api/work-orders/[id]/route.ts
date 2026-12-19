@@ -81,6 +81,24 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
 
     const data = await request.json()
 
+    const canEditPrices = user.role === "OWNER" || user.role === "MANAGER"
+    const priceFields = [
+      "estimatedBudget",
+      "finalPrice",
+      "remainingAmount",
+      "advanceReceived",
+      "totalCost",
+      "productionManagerBudget",
+      "productionManagerBudgetApproved",
+      "productionManagerBudgetApprovedById",
+    ]
+    if (!canEditPrices && (priceFields.some((key) => data[key] !== undefined) || data.items !== undefined)) {
+      return NextResponse.json(
+        { message: "Forbidden: only Manager and Owner can edit work order prices" },
+        { status: 403 }
+      )
+    }
+
     const result = await prisma.$transaction(async (tx) => {
       const oldOrder = await tx.workOrder.findUnique({
         where: { id: params.id },

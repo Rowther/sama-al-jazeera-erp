@@ -87,6 +87,15 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       return NextResponse.json({ message: "itemId is required" }, { status: 400 })
     }
 
+    const canEditPrices = user.role === "OWNER" || user.role === "MANAGER"
+    const priceFields = ["unitPrice", "totalPrice", "estimatedCost"]
+    if (!canEditPrices && priceFields.some((key) => updateData[key] !== undefined)) {
+      return NextResponse.json(
+        { message: "Forbidden: only Manager and Owner can edit work order item prices" },
+        { status: 403 }
+      )
+    }
+
     const allowedFields = ["name", "description", "quantity", "unitPrice", "totalPrice", "image", "dimensions", "notes", "status", "progress", "deliveryStatus", "estimatedCost", "assignedLabourerId", "expectedCompletionDate", "delayReason", "isDelayed", "delayDays"]
     const cleanData: Record<string, unknown> = {}
     for (const key of allowedFields) {

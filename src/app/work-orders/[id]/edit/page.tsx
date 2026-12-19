@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { ArrowLeft, X, UserPlus, Plus, Upload, Image as ImageIcon, Loader2, DollarSign } from "lucide-react"
+import { ArrowLeft, X, UserPlus, Plus, Upload, Image as ImageIcon, Loader2, DollarSign, Shield } from "lucide-react"
 import { WORK_ORDER_STATUSES, PRIORITIES } from "@/lib/constants"
 import { useAuthStore } from "@/stores/authStore"
 
@@ -48,11 +48,13 @@ export default function EditWorkOrderPage() {
   const { data: workOrderData, isLoading: woLoading } = useQuery({
     queryKey: ["work-order", params.id],
     queryFn: () => api.get<any>(`/work-orders/${params.id}`),
+    enabled: isOwnerOrManager,
   })
 
   const { data: usersData } = useQuery({
     queryKey: ["users"],
     queryFn: () => api.get<any>("/users"),
+    enabled: isOwnerOrManager,
   })
 
   const allUsers = usersData?.users || []
@@ -215,6 +217,21 @@ export default function EditWorkOrderPage() {
   }
 
   const update = (key: string, value: string) => setForm({ ...form, [key]: value })
+
+  if (!isOwnerOrManager) {
+    return (
+      <div className="flex items-center justify-center h-96">
+        <div className="text-center space-y-4">
+          <Shield className="h-16 w-16 text-red-300 mx-auto" />
+          <h2 className="text-xl font-bold text-gray-900">Access Denied</h2>
+          <p className="text-gray-500">Only Manager and Owner can edit work orders and prices.</p>
+          <Button variant="outline" onClick={() => router.back()}>
+            <ArrowLeft className="h-4 w-4 mr-1" /> Go Back
+          </Button>
+        </div>
+      </div>
+    )
+  }
 
   if (woLoading || !form) {
     return <div className="flex items-center justify-center h-64"><div className="h-8 w-8 rounded-lg bg-[#4F8EF7] animate-pulse" /></div>
