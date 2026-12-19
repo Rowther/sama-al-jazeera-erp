@@ -61,6 +61,10 @@ export default function WorkOrderDetailPage() {
   const [editPaymentNotes, setEditPaymentNotes] = useState("")
   const [editPaymentReference, setEditPaymentReference] = useState("")
   const [deletePaymentRecord, setDeletePaymentRecord] = useState<any>(null)
+  const [editingField, setEditingField] = useState<"finalPrice" | "estimatedBudget" | "advance" | "pmBudget" | null>(null)
+  const [priceDraft, setPriceDraft] = useState("")
+  const [editingModalFinalPrice, setEditingModalFinalPrice] = useState(false)
+  const [modalFinalPriceDraft, setModalFinalPriceDraft] = useState("")
 
   const { data: usersData } = useQuery({
     queryKey: ["users"],
@@ -93,6 +97,11 @@ export default function WorkOrderDetailPage() {
     onSuccess: () => {
       toast.success("Work order updated")
       queryClient.invalidateQueries({ queryKey: ["work-order", params.id] })
+      queryClient.invalidateQueries({ queryKey: ["work-orders"] })
+      queryClient.invalidateQueries({ queryKey: ["accounting-work-orders"] })
+      queryClient.invalidateQueries({ queryKey: ["analytics"] })
+      queryClient.invalidateQueries({ queryKey: ["owner-work-order-payments"] })
+      queryClient.invalidateQueries({ queryKey: ["accountant-work-order-payments"] })
       setStatusOpen(false)
       setAssignOpen(false)
     },
@@ -426,6 +435,57 @@ export default function WorkOrderDetailPage() {
   const budgetUsage = wo.estimatedBudget ? ((totalExpenses / wo.estimatedBudget) * 100).toFixed(0) : 0
   const hasPendingPayment = totalAmount > 0 && totalPayments < totalAmount
   const missingPayment = Math.max(0, totalAmount - totalPayments)
+  const recordedPaymentsSum = (wo.payments || [])
+    .filter((p: any) => p.type === "ADVANCE" || p.type === "INSTALLMENT")
+    .reduce((s: number, p: any) => s + (p.amount || 0), 0)
+
+  const saveFinalPrice = (rawValue: string, onDone?: () => void) => {
+    const value = parseFloat(rawValue)
+    if (isNaN(value) || value < 0) {
+      toast.error("Please enter a valid price")
+      return
+    }
+    statusMutation.mutate(
+      {
+        estimatedBudget: value,
+        finalPrice: value,
+        remainingAmount: Math.max(0, value - totalPayments),
+      },
+      { onSuccess: () => onDone?.() }
+    )
+  }
+
+  const saveAdvance = (rawValue: string, onDone?: () => void) => {
+    const value = parseFloat(rawValue)
+    if (isNaN(value) || value < 0) {
+      toast.error("Please enter a valid amount")
+      return
+    }
+    statusMutation.mutate(
+      {
+        advanceReceived: value,
+        remainingAmount: totalAmount > 0 ? Math.max(0, totalAmount - value) : null,
+      },
+      { onSuccess: () => onDone?.() }
+    )
+  }
+
+  const savePMBudget = (rawValue: string, onDone?: () => void) => {
+    const value = parseFloat(rawValue)
+    if (isNaN(value) || value < 0) {
+      toast.error("Please enter a valid budget")
+      return
+    }
+    const maxBudget = wo.estimatedBudget || wo.finalPrice || 0
+    if (maxBudget > 0 && value > maxBudget) {
+      toast.error(`Production manager budget cannot exceed ${formatCurrency(maxBudget)}`)
+      return
+    }
+    statusMutation.mutate(
+      { productionManagerBudget: value },
+      { onSuccess: () => onDone?.() }
+    )
+  }
 
   const confirmStatusChange = (target: string) => {
     const deliveryStatuses = ["READY_FOR_DELIVERY", "DELIVERED", "COMPLETED"]
@@ -624,12 +684,106 @@ export default function WorkOrderDetailPage() {
           <CardContent>
             <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
               <div className="p-4 rounded-xl bg-purple-50">
-                <p className="text-xs text-gray-500">Total Amount</p>
-                <p className="text-xl font-bold text-[#8B5CF6]">{formatCurrency(totalAmount)}</p>
+                <div className="flex items-center justify-between gap-1">
+                  <p className="text-xs text-gray-500">Total Amount</p>
+                  {canManage && editingField !== "finalPrice" && (
+                    <button
+                      type="button"
+                      onClick={() => { setEditingField("finalPrice"); setPriceDraft(String(totalAmount)) }}
+                      className="h-5 w-5 rounded hover:bg-purple-100 text-[#8B5CF6] flex items-center justify-center"
+                      title="Edit Total Amount"
+                    >
+                      <Pencil className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
+                {canManage && editingField === "finalPrice" ? (
+                  <div className="flex items-center gap-1 mt-1">
+                    <Input
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      value={priceDraft}
+                      onChange={(e) => setPriceDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") saveFinalPrice(priceDraft, () => setEditingField(null))
+                        if (e.key === "Escape") setEditingField(null)
+                      }}
+                      className="h-8 text-sm bg-white"
+                      autoFocus
+                    />
+                    <button
+                      type="button"
+                      disabled={statusMutation.isPending}
+                      onClick={() => saveFinalPrice(priceDraft, () => setEditingField(null))}
+                      className="h-8 w-8 shrink-0 rounded-lg bg-[#36B37E] text-white flex items-center justify-center hover:bg-[#2d9a6b]"
+                      title="Save"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingField(null)}
+                      className="h-8 w-8 shrink-0 rounded-lg hover:bg-purple-100 text-gray-500 flex items-center justify-center"
+                      title="Cancel"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <p className="text-xl font-bold text-[#8B5CF6]">{formatCurrency(totalAmount)}</p>
+                )}
               </div>
               <div className="p-4 rounded-xl bg-green-50">
-                <p className="text-xs text-gray-500">Customer Advance</p>
-                <p className="text-xl font-bold text-[#36B37E]">{formatCurrency(totalPayments)}</p>
+                <div className="flex items-center justify-between gap-1">
+                  <p className="text-xs text-gray-500">Customer Advance</p>
+                  {canManage && editingField !== "advance" && (
+                    <button
+                      type="button"
+                      onClick={() => { setEditingField("advance"); setPriceDraft(String(totalPayments)) }}
+                      className="h-5 w-5 rounded hover:bg-green-100 text-[#36B37E] flex items-center justify-center"
+                      title="Edit Customer Advance"
+                    >
+                      <Pencil className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
+                {canManage && editingField === "advance" ? (
+                  <div className="flex items-center gap-1 mt-1">
+                    <Input
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      value={priceDraft}
+                      onChange={(e) => setPriceDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") saveAdvance(priceDraft, () => setEditingField(null))
+                        if (e.key === "Escape") setEditingField(null)
+                      }}
+                      className="h-8 text-sm bg-white"
+                      autoFocus
+                    />
+                    <button
+                      type="button"
+                      disabled={statusMutation.isPending}
+                      onClick={() => saveAdvance(priceDraft, () => setEditingField(null))}
+                      className="h-8 w-8 shrink-0 rounded-lg bg-[#36B37E] text-white flex items-center justify-center hover:bg-[#2d9a6b]"
+                      title="Save"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingField(null)}
+                      className="h-8 w-8 shrink-0 rounded-lg hover:bg-green-100 text-gray-500 flex items-center justify-center"
+                      title="Cancel"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <p className="text-xl font-bold text-[#36B37E]">{formatCurrency(totalPayments)}</p>
+                )}
               </div>
               <div className="p-4 rounded-xl bg-red-50">
                 <p className="text-xs text-gray-500">Total Spent</p>
@@ -649,13 +803,50 @@ export default function WorkOrderDetailPage() {
 
             {/* Budget Breakdown */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-              {wo.estimatedBudget && (
+              {wo.estimatedBudget != null && (
                 <div className="p-4 rounded-xl border border-gray-200 bg-white">
-                  <p className="text-xs text-gray-500 uppercase tracking-wider font-medium mb-3">Total Job Value</p>
+                  <div className="flex items-center justify-between mb-3">
+                    <p className="text-xs text-gray-500 uppercase tracking-wider font-medium">Total Job Value</p>
+                    {canManage && editingField !== "estimatedBudget" && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 px-2 text-xs text-[#4F8EF7]"
+                        onClick={() => { setEditingField("estimatedBudget"); setPriceDraft(String(wo.estimatedBudget ?? totalAmount)) }}
+                      >
+                        <Pencil className="h-3 w-3 mr-1" /> Edit
+                      </Button>
+                    )}
+                  </div>
                   <div className="space-y-2">
-                    <div className="flex justify-between items-center">
+                    <div className="flex justify-between items-center gap-2">
                       <span className="text-sm text-gray-600">Total Job Value</span>
-                      <span className="text-sm font-bold text-gray-900">{formatCurrency(wo.estimatedBudget)}</span>
+                      {canManage && editingField === "estimatedBudget" ? (
+                        <div className="flex items-center gap-1">
+                          <Input
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            value={priceDraft}
+                            onChange={(e) => setPriceDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") saveFinalPrice(priceDraft, () => setEditingField(null))
+                              if (e.key === "Escape") setEditingField(null)
+                            }}
+                            className="h-8 w-28 text-sm"
+                            autoFocus
+                          />
+                          <Button type="button" size="sm" variant="success" className="h-8 px-2" disabled={statusMutation.isPending} onClick={() => saveFinalPrice(priceDraft, () => setEditingField(null))}>
+                            <Check className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button type="button" size="sm" variant="ghost" className="h-8 px-2" onClick={() => setEditingField(null)}>
+                            <X className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      ) : (
+                        <span className="text-sm font-bold text-gray-900">{formatCurrency(wo.estimatedBudget)}</span>
+                      )}
                     </div>
                     <div className="flex justify-between items-center">
                       <span className="text-sm text-gray-600">Spent So Far</span>
@@ -678,11 +869,48 @@ export default function WorkOrderDetailPage() {
               )}
               {wo.productionManagerBudget != null && (
                 <div className="p-4 rounded-xl border border-gray-200 bg-white">
-                  <p className="text-xs text-gray-500 uppercase tracking-wider font-medium mb-3">Production Manager Budget</p>
+                  <div className="flex items-center justify-between mb-3">
+                    <p className="text-xs text-gray-500 uppercase tracking-wider font-medium">Production Manager Budget</p>
+                    {canManage && editingField !== "pmBudget" && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 px-2 text-xs text-[#4F8EF7]"
+                        onClick={() => { setEditingField("pmBudget"); setPriceDraft(String(wo.productionManagerBudget)) }}
+                      >
+                        <Pencil className="h-3 w-3 mr-1" /> Edit
+                      </Button>
+                    )}
+                  </div>
                   <div className="space-y-2">
-                    <div className="flex justify-between items-center">
+                    <div className="flex justify-between items-center gap-2">
                       <span className="text-sm text-gray-600">PM Budget</span>
-                      <span className="text-sm font-bold text-gray-900">{formatCurrency(wo.productionManagerBudget)}</span>
+                      {canManage && editingField === "pmBudget" ? (
+                        <div className="flex items-center gap-1">
+                          <Input
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            value={priceDraft}
+                            onChange={(e) => setPriceDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") savePMBudget(priceDraft, () => setEditingField(null))
+                              if (e.key === "Escape") setEditingField(null)
+                            }}
+                            className="h-8 w-28 text-sm"
+                            autoFocus
+                          />
+                          <Button type="button" size="sm" variant="success" className="h-8 px-2" disabled={statusMutation.isPending} onClick={() => savePMBudget(priceDraft, () => setEditingField(null))}>
+                            <Check className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button type="button" size="sm" variant="ghost" className="h-8 px-2" onClick={() => setEditingField(null)}>
+                            <X className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      ) : (
+                        <span className="text-sm font-bold text-gray-900">{formatCurrency(wo.productionManagerBudget)}</span>
+                      )}
                     </div>
                     <div className="flex justify-between items-center">
                       <span className="text-sm text-gray-600">Spent So Far</span>
@@ -829,8 +1057,55 @@ export default function WorkOrderDetailPage() {
                   <p className="text-lg font-bold text-[#4F8EF7]">{formatCurrency(totalPayments)}</p>
                 </div>
                 <div className="p-3 rounded-xl bg-purple-50">
-                  <p className="text-xs text-gray-500">Final Price</p>
-                  <p className="text-lg font-bold text-[#8B5CF6]">{formatCurrency(totalAmount)}</p>
+                  <div className="flex items-center justify-between gap-1">
+                    <p className="text-xs text-gray-500">Final Price</p>
+                    {canManage && !editingModalFinalPrice && (
+                      <button
+                        type="button"
+                        onClick={() => { setEditingModalFinalPrice(true); setModalFinalPriceDraft(String(totalAmount)) }}
+                        className="h-5 w-5 rounded hover:bg-purple-100 text-[#8B5CF6] flex items-center justify-center"
+                        title="Edit Final Price"
+                      >
+                        <Pencil className="h-3 w-3" />
+                      </button>
+                    )}
+                  </div>
+                  {canManage && editingModalFinalPrice ? (
+                    <div className="flex items-center gap-1 mt-1">
+                      <Input
+                        type="number"
+                        min={0}
+                        step="0.01"
+                        value={modalFinalPriceDraft}
+                        onChange={(e) => setModalFinalPriceDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") saveFinalPrice(modalFinalPriceDraft, () => setEditingModalFinalPrice(false))
+                          if (e.key === "Escape") setEditingModalFinalPrice(false)
+                        }}
+                        className="h-7 text-xs bg-white px-2"
+                        autoFocus
+                      />
+                      <button
+                        type="button"
+                        disabled={statusMutation.isPending}
+                        onClick={() => saveFinalPrice(modalFinalPriceDraft, () => setEditingModalFinalPrice(false))}
+                        className="h-7 w-7 shrink-0 rounded-md bg-[#36B37E] text-white flex items-center justify-center hover:bg-[#2d9a6b]"
+                        title="Save"
+                      >
+                        <Check className="h-3 w-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingModalFinalPrice(false)}
+                        className="h-7 w-7 shrink-0 rounded-md hover:bg-purple-100 text-gray-500 flex items-center justify-center"
+                        title="Cancel"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="text-lg font-bold text-[#8B5CF6]">{formatCurrency(totalAmount)}</p>
+                  )}
                 </div>
               </div>
 
@@ -848,25 +1123,36 @@ export default function WorkOrderDetailPage() {
                           <p className="text-xs font-semibold text-gray-400 mb-2">Edit Payment {i + 1}</p>
                           <div className="space-y-2">
                             <div className="flex items-center gap-2">
-                              <Input type="number" value={editPaymentAmount} onChange={(e) => setEditPaymentAmount(e.target.value)} placeholder="Amount" />
-                              <Input value={editPaymentNotes} onChange={(e) => setEditPaymentNotes(e.target.value)} placeholder="Note" />
+                              <Input type="number" min={0} step="0.01" value={editPaymentAmount} onChange={(e) => setEditPaymentAmount(e.target.value)} placeholder="Amount" />
+                              {!isInitialAdvance && (
+                                <Input value={editPaymentNotes} onChange={(e) => setEditPaymentNotes(e.target.value)} placeholder="Note" />
+                              )}
                             </div>
-                            {method !== "CASH" && (
+                            {!isInitialAdvance && method !== "CASH" && (
                               <Input value={editPaymentReference} onChange={(e) => setEditPaymentReference(e.target.value)} placeholder="Reference number" />
                             )}
                             <div className="flex gap-2 justify-end">
                               <Button variant="outline" size="sm" onClick={() => setEditingPaymentId(null)}>Cancel</Button>
                               <Button
                                 size="sm"
-                                disabled={editPaymentMutation.isPending || !editPaymentAmount}
-                                onClick={() =>
+                                disabled={(isInitialAdvance ? statusMutation.isPending : editPaymentMutation.isPending) || editPaymentAmount === ""}
+                                onClick={() => {
+                                  if (isInitialAdvance) {
+                                    const newAdvancePortion = parseFloat(editPaymentAmount)
+                                    if (isNaN(newAdvancePortion) || newAdvancePortion < 0) {
+                                      toast.error("Please enter a valid amount")
+                                      return
+                                    }
+                                    saveAdvance(String(recordedPaymentsSum + newAdvancePortion), () => setEditingPaymentId(null))
+                                    return
+                                  }
                                   editPaymentMutation.mutate({
                                     id: record.id,
                                     amount: parseFloat(editPaymentAmount),
                                     notes: editPaymentNotes || undefined,
                                     reference: method !== "CASH" && editPaymentReference ? editPaymentReference : undefined,
                                   })
-                                }
+                                }}
                               >
                                 Save
                               </Button>
@@ -891,7 +1177,22 @@ export default function WorkOrderDetailPage() {
                         </div>
                         <div className="flex flex-col items-end gap-1 shrink-0">
                           <span className="text-xs text-gray-400">{formatDate(record.date || record.createdAt)}</span>
-                          {!isInitialAdvance && (
+                          {isInitialAdvance ? (
+                            canManage && (
+                              <button
+                                onClick={() => {
+                                  setEditingPaymentId(record.id)
+                                  setEditPaymentAmount(String(record.amount))
+                                  setEditPaymentNotes("")
+                                  setEditPaymentReference("")
+                                }}
+                                className="h-6 w-6 rounded-md hover:bg-blue-50 text-[#4F8EF7] flex items-center justify-center"
+                                title="Edit Advance"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                            )
+                          ) : (
                             <div className="flex items-center gap-1">
                               <button
                                 onClick={() => {
