@@ -77,7 +77,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
 
 export async function PATCH(request: NextRequest, { params }: { params: { id: string } }) {
   try {
-    const { payload: user, error } = requireAuth(request, ["OWNER", "MANAGER", "PRODUCTION_MANAGER"])
+    const { payload: user, error } = requireAuth(request, ["OWNER", "MANAGER", "ACCOUNTANT", "PRODUCTION_MANAGER"])
     if (error) return error
 
     const data = await request.json()
@@ -87,11 +87,11 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       return NextResponse.json({ message: "itemId is required" }, { status: 400 })
     }
 
-    const canEditPrices = user.role === "OWNER" || user.role === "MANAGER"
+    const canEditPrices = user.role === "OWNER" || user.role === "MANAGER" || user.role === "ACCOUNTANT"
     const priceFields = ["unitPrice", "totalPrice", "estimatedCost"]
     if (!canEditPrices && priceFields.some((key) => updateData[key] !== undefined)) {
       return NextResponse.json(
-        { message: "Forbidden: only Manager and Owner can edit work order item prices" },
+        { message: "Forbidden: only Manager, Owner, and Accountant can edit work order item prices" },
         { status: 403 }
       )
     }

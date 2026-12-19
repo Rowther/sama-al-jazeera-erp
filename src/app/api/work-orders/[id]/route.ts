@@ -81,7 +81,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
 
     const data = await request.json()
 
-    const canEditPrices = user.role === "OWNER" || user.role === "MANAGER"
+    const canEditPrices = user.role === "OWNER" || user.role === "MANAGER" || user.role === "ACCOUNTANT"
     const priceFields = [
       "estimatedBudget",
       "finalPrice",
@@ -94,7 +94,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     ]
     if (!canEditPrices && (priceFields.some((key) => data[key] !== undefined) || data.items !== undefined)) {
       return NextResponse.json(
-        { message: "Forbidden: only Manager and Owner can edit work order prices" },
+        { message: "Forbidden: only Manager, Owner, and Accountant can edit work order prices" },
         { status: 403 }
       )
     }

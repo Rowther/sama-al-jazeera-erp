@@ -538,10 +538,11 @@ export default function WorkOrderDetailPage() {
   }))
   const workOrderItems = (wo?.workOrderItems || []).map((i: any) => ({ id: i.id, name: i.name, quantity: i.quantity }))
   const canManage = user?.role === "OWNER" || user?.role === "MANAGER"
+  const isAccountant = user?.role === "ACCOUNTANT"
+  const canEditPrices = canManage || isAccountant
   const isDesigner = user?.role === "DESIGNER"
   const canVoidDesign = canManage || isDesigner
   const isInventoryManager = user?.role === "INVENTORY_MANAGER"
-  const isAccountant = user?.role === "ACCOUNTANT"
   const canReviewMaterials = canManage || isAccountant
   const designerStatuses = ["DESIGN_IN_PROGRESS", "DESIGN_COMPLETED"]
   const productionManagerStatuses = ["PRODUCTION_STARTED", "PRODUCTION_COMPLETED", "DELIVERED"]
@@ -631,7 +632,7 @@ export default function WorkOrderDetailPage() {
           </div>
         </div>
         <div className="flex gap-2 shrink-0">
-          {canManage && (
+          {canEditPrices && (
             <Button variant="outline" size="sm" className="sm:text-sm" onClick={() => router.push(`/work-orders/${wo.id}/edit`)}>
               <Edit className="h-4 w-4 mr-1" /> Edit
             </Button>
@@ -686,7 +687,7 @@ export default function WorkOrderDetailPage() {
               <div className="p-4 rounded-xl bg-purple-50">
                 <div className="flex items-center justify-between gap-1">
                   <p className="text-xs text-gray-500">Total Amount</p>
-                  {canManage && editingField !== "finalPrice" && (
+                  {canEditPrices && editingField !== "finalPrice" && (
                     <button
                       type="button"
                       onClick={() => { setEditingField("finalPrice"); setPriceDraft(String(totalAmount)) }}
@@ -697,7 +698,7 @@ export default function WorkOrderDetailPage() {
                     </button>
                   )}
                 </div>
-                {canManage && editingField === "finalPrice" ? (
+                {canEditPrices && editingField === "finalPrice" ? (
                   <div className="flex items-center gap-1 mt-1">
                     <Input
                       type="number"
@@ -737,7 +738,7 @@ export default function WorkOrderDetailPage() {
               <div className="p-4 rounded-xl bg-green-50">
                 <div className="flex items-center justify-between gap-1">
                   <p className="text-xs text-gray-500">Customer Advance</p>
-                  {canManage && editingField !== "advance" && (
+                  {canEditPrices && editingField !== "advance" && (
                     <button
                       type="button"
                       onClick={() => { setEditingField("advance"); setPriceDraft(String(totalPayments)) }}
@@ -748,7 +749,7 @@ export default function WorkOrderDetailPage() {
                     </button>
                   )}
                 </div>
-                {canManage && editingField === "advance" ? (
+                {canEditPrices && editingField === "advance" ? (
                   <div className="flex items-center gap-1 mt-1">
                     <Input
                       type="number"
@@ -807,7 +808,7 @@ export default function WorkOrderDetailPage() {
                 <div className="p-4 rounded-xl border border-gray-200 bg-white">
                   <div className="flex items-center justify-between mb-3">
                     <p className="text-xs text-gray-500 uppercase tracking-wider font-medium">Total Job Value</p>
-                    {canManage && editingField !== "estimatedBudget" && (
+                    {canEditPrices && editingField !== "estimatedBudget" && (
                       <Button
                         type="button"
                         size="sm"
@@ -822,7 +823,7 @@ export default function WorkOrderDetailPage() {
                   <div className="space-y-2">
                     <div className="flex justify-between items-center gap-2">
                       <span className="text-sm text-gray-600">Total Job Value</span>
-                      {canManage && editingField === "estimatedBudget" ? (
+                      {canEditPrices && editingField === "estimatedBudget" ? (
                         <div className="flex items-center gap-1">
                           <Input
                             type="number"
@@ -871,7 +872,7 @@ export default function WorkOrderDetailPage() {
                 <div className="p-4 rounded-xl border border-gray-200 bg-white">
                   <div className="flex items-center justify-between mb-3">
                     <p className="text-xs text-gray-500 uppercase tracking-wider font-medium">Production Manager Budget</p>
-                    {canManage && editingField !== "pmBudget" && (
+                    {canEditPrices && editingField !== "pmBudget" && (
                       <Button
                         type="button"
                         size="sm"
@@ -886,7 +887,7 @@ export default function WorkOrderDetailPage() {
                   <div className="space-y-2">
                     <div className="flex justify-between items-center gap-2">
                       <span className="text-sm text-gray-600">PM Budget</span>
-                      {canManage && editingField === "pmBudget" ? (
+                      {canEditPrices && editingField === "pmBudget" ? (
                         <div className="flex items-center gap-1">
                           <Input
                             type="number"
@@ -1059,7 +1060,7 @@ export default function WorkOrderDetailPage() {
                 <div className="p-3 rounded-xl bg-purple-50">
                   <div className="flex items-center justify-between gap-1">
                     <p className="text-xs text-gray-500">Final Price</p>
-                    {canManage && !editingModalFinalPrice && (
+                    {canEditPrices && !editingModalFinalPrice && (
                       <button
                         type="button"
                         onClick={() => { setEditingModalFinalPrice(true); setModalFinalPriceDraft(String(totalAmount)) }}
@@ -1070,7 +1071,7 @@ export default function WorkOrderDetailPage() {
                       </button>
                     )}
                   </div>
-                  {canManage && editingModalFinalPrice ? (
+                  {canEditPrices && editingModalFinalPrice ? (
                     <div className="flex items-center gap-1 mt-1">
                       <Input
                         type="number"
@@ -1178,7 +1179,7 @@ export default function WorkOrderDetailPage() {
                         <div className="flex flex-col items-end gap-1 shrink-0">
                           <span className="text-xs text-gray-400">{formatDate(record.date || record.createdAt)}</span>
                           {isInitialAdvance ? (
-                            canManage && (
+                            canEditPrices && (
                               <button
                                 onClick={() => {
                                   setEditingPaymentId(record.id)

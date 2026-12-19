@@ -42,19 +42,19 @@ export default function EditWorkOrderPage() {
   const [pmBudget, setPmBudget] = useState("")
   const [sameAsCustomer, setSameAsCustomer] = useState(false)
 
-  const isOwnerOrManager = user?.role === "OWNER" || user?.role === "MANAGER"
-  const canSetPMBudget = user?.role === "OWNER" || user?.role === "MANAGER"
+  const canEditPrices = user?.role === "OWNER" || user?.role === "MANAGER" || user?.role === "ACCOUNTANT"
+  const canSetPMBudget = canEditPrices
 
   const { data: workOrderData, isLoading: woLoading } = useQuery({
     queryKey: ["work-order", params.id],
     queryFn: () => api.get<any>(`/work-orders/${params.id}`),
-    enabled: isOwnerOrManager,
+    enabled: canEditPrices,
   })
 
   const { data: usersData } = useQuery({
     queryKey: ["users"],
     queryFn: () => api.get<any>("/users"),
-    enabled: isOwnerOrManager,
+    enabled: canEditPrices,
   })
 
   const allUsers = usersData?.users || []
@@ -218,13 +218,13 @@ export default function EditWorkOrderPage() {
 
   const update = (key: string, value: string) => setForm({ ...form, [key]: value })
 
-  if (!isOwnerOrManager) {
+  if (!canEditPrices) {
     return (
       <div className="flex items-center justify-center h-96">
         <div className="text-center space-y-4">
           <Shield className="h-16 w-16 text-red-300 mx-auto" />
           <h2 className="text-xl font-bold text-gray-900">Access Denied</h2>
-          <p className="text-gray-500">Only Manager and Owner can edit work orders and prices.</p>
+          <p className="text-gray-500">Only Manager, Owner, and Accountant can edit work orders and prices.</p>
           <Button variant="outline" onClick={() => router.back()}>
             <ArrowLeft className="h-4 w-4 mr-1" /> Go Back
           </Button>
